@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>清单核对台 · List Delta Desk</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f5ef;color:#193d35;font:15px/1.55 system-ui,sans-serif}main{width:min(1100px,94%);margin:auto;padding:26px 0 50px}header,.row,nav,.tabs{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header,.row{justify-content:space-between}header{border-bottom:1px solid #ccd7ce;padding-bottom:18px}header b{display:flex;gap:10px;align-items:center;letter-spacing:2px;font-size:13px}header i{display:grid;place-items:center;background:#155946;color:#d9fb98;font:700 24px/1 monospace;border-radius:10px;width:37px;height:37px}small,footer{font-size:13px;color:#546b61}h1{font-size:clamp(27px,4vw,38px);letter-spacing:-.03em;margin:21px 0 3px}p{margin:0 0 16px;color:#536c61}button,input,textarea{font:inherit;color:inherit}button,input[type=search]{padding:8px 14px;border:1px solid #c8d5ca;background:white;border-radius:9px}button{cursor:pointer;font-weight:550}button:hover{background:#e1efe4}button:disabled{cursor:default;opacity:.5}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #459e81;outline-offset:1px}.primary,.tabs [aria-pressed=true]{background:#135441;color:#fff;border-color:#135441}.primary:hover{background:#0a4031}.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:4px 0 13px}.card,.results{background:#fff;border:1px solid #d6ded5;border-radius:16px;overflow:hidden;min-width:0}.card .row{padding:13px 16px;border-bottom:1px solid #e6ebe6}.tag{display:inline-block;width:26px;text-align:center;background:#d8f2da;border-radius:7px;margin-right:8px}.card+div .tag{background:#e2e6fc}textarea{display:block;resize:vertical;border:0;width:100%;padding:14px 18px;height:168px;line-height:1.65;font-family:ui-monospace,Consolas,monospace;white-space:pre;overflow:auto;background:linear-gradient(90deg,#eff7f1 4px,transparent 4px)}textarea:focus-visible{outline-offset:-3px}input{accent-color:#175845}label{cursor:pointer}nav{gap:16px}.actions{padding:0 0 18px}.results{padding:18px}.tabs{margin:16px 0;gap:6px}.tabs button{font-size:14px;padding:6px 10px}.table{max-height:425px;overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}th,td{border-bottom:1px solid #e7ede6;padding:10px 13px}th{position:sticky;top:0;background:#f1f5f0;color:#496459;font-size:13px}td:first-child,th:first-child,td:last-child,th:last-child{text-align:left}td:first-child{white-space:pre-wrap;overflow-wrap:anywhere;min-width:140px;max-width:430px;font-family:monospace}td:last-child{color:#805123}tr[data-type=same] td:last-child{color:#196448}#empty{text-align:center;padding:22px;color:#61746c}#notice{color:#9b481c}#query{max-width:100%;width:190px}footer{margin-top:15px}h2{font-size:18px;margin:0}#more{margin-top:10px}button[hidden]{display:none}@media(max-width:680px){.grid{grid-template-columns:1fr;gap:10px}textarea{height:110px}.results{padding:12px}nav{gap:8px}header small{font-size:12px}td,th{padding:9px}button{font-size:14px}}
+</style>
+<main>
+<header><b><i>≠</i> LIST DELTA DESK</b><small>● 本机处理 · 无需联网</small></header>
+<div class="row"><div><h1>清单核对台</h1><p>从 Excel 各复制一列，每行一项。重复出现的次数也会核对。</p></div>
+<nav><button id="sample">载入示例</button><button id="swap">交换 A / B</button><button id="clear">清空</button></nav></div>
+<div class="grid">
+<div class="card"><div class="row"><label for="a"><b class="tag">A</b>基准清单</label><small id="ac"></small></div><textarea id="a" spellcheck="false" placeholder="粘贴基准列，例如应到货的料号"></textarea></div>
+<div class="card"><div class="row"><label for="b"><b class="tag">B</b>待核清单</label><small id="bc"></small></div><textarea id="b" spellcheck="false" placeholder="粘贴待核列，例如实际到货的料号"></textarea></div>
+</div>
+<div class="row actions"><nav><label><input type="checkbox" id="trim" checked> 忽略首尾空格</label><label><input type="checkbox" id="fold"> 忽略英文大小写</label></nav><small>空白行不计 · 保留前导零</small></div>
+<div id="notice" role="alert"></div>
+<section class="results">
+<div class="row"><h2>核对结果 <small id="summary" aria-live="polite"></small></h2><nav><input type="search" id="query" placeholder="搜索条目" aria-label="搜索条目"><button class="primary" id="save">导出筛选结果</button></nav></div>
+<div class="tabs" id="tabs"></div>
+<div class="table"><table><thead><tr><th>条目</th><th>A 次数</th><th>B 次数</th><th>B − A</th><th>核对状态</th></tr></thead><tbody id="rows"></tbody></table><div id="empty">粘贴清单或载入示例后，结果会自动显示。</div></div>
+<button id="more" hidden>再显示 200 项</button>
+</section>
+<footer>“重复项”包含任一边出现多次的条目，可能与其他分类重叠。导出包括筛选后的所有行。刷新或关闭页面会清空输入。<br>CSV 文件采用 UTF-8 编码。请将条目列按文本导入 Excel，以保留编号格式。可能被识别为公式的条目前会加单引号。</footer>
+</main>
+<script id="core">
+const labels={all:'全部',left:'仅 A',right:'仅 B',diff:'次数不同',dup:'重复项',same:'一致'}
+function keyOf(text,fold){return fold?text.replace(/[A-Z]/g,c=>c.toLowerCase()):text}
+function compare(a,b,trim=true,fold=false){
+  const map=new Map(), totals=[0,0], distinct=[0,0]
+  for(const [i,source] of [a,b].entries()){
+    if(source.includes('\t')) throw Error('清单 '+(i?'B':'A')+' 含有制表符，请一次只粘贴一列。')
+    for(const raw of source.split(/\r\n?|\n/)){
+      if(!raw.trim()) continue
+      const name=trim?raw.trim():raw, key=keyOf(name,fold)
+      if(!map.has(key))map.set(key,{name,key,n:[0,0]})
+      const item=map.get(key)
+      if(item.n[i]++===0)distinct[i]++
+      totals[i]++
+    }
+  }
+  const rows=[...map.values()]
+  for(const row of rows){
+    const [x,y]=row.n
+    row.type=!x?'right':!y?'left':x===y?'same':'diff'
+    row.dup=x>1||y>1
+  }
+  return {rows,totals,distinct}
+}
+function select(rows,type,q,fold){
+  const needle=keyOf(q,fold)
+  return rows.filter(x=>(type==='all'||x.type===type||(type==='dup'&&x.dup))&&x.key.includes(needle))
+}
+function csv(rows){
+  const lines=['条目,A 次数,B 次数,B 减 A,核对状态']
+  for(const {name,n:[a,b],type} of rows){
+    const safe=/^\s*[=+@-]/.test(name)?"'"+name:name
+    lines.push(['"'+safe.replaceAll('"','""')+'"',a,b,b-a,labels[type]].join(','))
+  }
+  return '\ufeff'+lines.join('\r\n')
+}
+</script>
+<script>
+const el=id=>document.getElementById(id)
+let rows=[], filtered=[], active='all', limit=200
+for(const [id,label] of Object.entries(labels)){
+  const button=document.createElement('button')
+  button.id=id
+  button.onclick=()=>{active=id;render()}
+  el('tabs').append(button)
+}
+function update(){
+  el('notice').textContent=''
+  try{
+    const data=compare(el('a').value,el('b').value,el('trim').checked,el('fold').checked)
+    rows=data.rows
+    for(const [i,id] of ['ac','bc'].entries())
+      el(id).textContent=data.totals[i]+' 行 · '+data.distinct[i]+' 种'
+  }catch(error){
+    rows=[]
+    el('ac').textContent=el('bc').textContent=''
+    el('notice').textContent=error.message
+  }
+  render()
+}
+function render(){
+  limit=200
+  const q=el('query').value, fold=el('fold').checked
+  for(const [id,label] of Object.entries(labels)){
+    const matches=select(rows,id,q,fold)
+    if(id===active)filtered=matches
+    el(id).textContent=label+' '+matches.length
+    el(id).setAttribute('aria-pressed',String(id===active))
+  }
+  el('save').disabled=!filtered.length
+  el('empty').hidden=!!filtered.length
+  el('empty').textContent=rows.length?'当前筛选没有匹配项。':el('notice').textContent?'请先修正输入。':'粘贴清单或载入示例后，结果会自动显示。'
+  el('rows').replaceChildren()
+  show(0)
+}
+function show(start){
+  for(const {name,n:[a,b],type,dup} of filtered.slice(start,limit)){
+    const tr=el('rows').insertRow()
+    tr.dataset.type=type
+    for(const v of [name,a,b,b>a?'+'+(b-a):b-a,labels[type]+(dup?' · 重复':'')])
+      tr.insertCell().textContent=v
+  }
+  el('more').hidden=limit>=filtered.length
+  el('summary').textContent='显示 '+Math.min(limit,filtered.length)+' / '+filtered.length+' 项'
+}
+el('more').onclick=()=>{limit+=200;show(limit-200)}
+for(const id of ['a','b','trim','fold'])el(id).oninput=update
+el('query').oninput=render
+function replaceLists(a,b){
+  if((el('a').value||el('b').value)&&!confirm('覆盖当前两份清单？'))return
+  el('a').value=a
+  el('b').value=b
+  el('query').value=''
+  active='all'
+  update()
+}
+el('sample').onclick=()=>replaceLists('0012\n轴承\n轴承\nM8\n垫片','0012\n轴承\nM8\n螺母')
+el('clear').onclick=()=>replaceLists('','')
+el('swap').onclick=()=>{
+  const a=el('a'),b=el('b')
+  ;[a.value,b.value]=[b.value,a.value]
+  update()
+}
+el('save').onclick=()=>{
+  const link=document.createElement('a')
+  link.href=URL.createObjectURL(new Blob([csv(filtered)],{type:'text/csv;charset=utf-8'}))
+  link.download='list-delta-'+active+'.csv'
+  link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+}
+update()
+</script>
+</html>
